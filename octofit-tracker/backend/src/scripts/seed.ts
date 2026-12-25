@@ -7,6 +7,12 @@ async function upsertDemoUser(name: string, email: string, teamId: InstanceType<
   if (previousUser?.team && previousUser.team.toString() !== teamId.toString()) {
     await Team.updateOne({ _id: previousUser.team }, { $pull: { members: previousUser._id } });
   }
+  if (previousUser) {
+    await Team.updateMany(
+      { _id: { $ne: teamId } },
+      { $pull: { members: previousUser._id } },
+    );
+  }
   const user = await User.findOneAndUpdate(
     { email },
     { $set: { name, email, team: teamId, fitnessGoal } },

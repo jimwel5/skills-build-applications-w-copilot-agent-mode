@@ -30,20 +30,38 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 Record your plan here before editing code.
 
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Use React route components in `octofit-tracker/frontend/src/components` for the four capabilities, with `src/api/client.ts` supplying all fetches and `CapabilityCard` or shared component patterns for consistent loading, success, empty, and error presentation. Keep API data parsing and fetch behavior in the client/components rather than duplicating URL construction.
+- Logic tier decision: Keep Express route handlers thin and place validation and business behavior in explicit functions in `octofit-tracker/backend/src/services/octofitService.ts`. Return deliberate 4xx errors for invalid IDs, missing resources, and invalid team or activity input; do not expose CastError or 500 responses for client input.
+- Data tier decision: Define required, typed Mongoose fields in `octofit-tracker/backend/src/models`. Use ObjectId references for users and teams, seed stable demo data with upserts, preserve unrelated fixtures, and reconcile the seeded Mona fixture's team membership during reseeding.
+- Activity tracking approach: Validate that `userId` and `teamId` are well-formed ObjectIds and reference existing records. Store the submitted user/team reference, activity type, and minutes; compute positive points and set `occurredAt` when creating the activity. Return 201 for valid creation and 400/404 for invalid or missing references.
+- Team management approach: Require a non-empty team name and mascot, default `members` to an empty array, and retain existing team and member data in the API response. Reject a team payload without a name with 400.
+- Leaderboard approach: Aggregate `Activity.points` by team, sort totals descending, and return `{ teamName, totalPoints, rank }` with a 1-based rank. Include only teams represented by the computed totals unless the contract requires otherwise.
+- Workout suggestions approach: Find the user by the decoded email route parameter, return 404 when no user exists, and use the user's fitness goal plus recent activity type to choose the first matching workout. Include a reason that explains the activity or goal match.
 
 ## Test plan
 
 Record the commands you run and what each failure means.
 
 - Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
+  - Start here; failures mean Mongoose validation or seed behavior is incomplete.
+  - Current result: 4 model-validation tests fail because required fields are not enforced; the representative seed test passes.
 - API command: `npm run test:api --prefix octofit-tracker/backend`
+  - Run after data models and seed behavior pass; failures mean routes or service behavior does not match the API contract.
+  - Current result: activity and team creation return placeholder 501 responses, leaderboard is empty, and workout suggestions omit the required personalized reason.
 - Frontend command: `npm test --prefix octofit-tracker/frontend`
+  - Run after the API contract passes; failures mean route components are not fetching or rendering the required states.
+  - Current result: all 15 presentation tests fail because the four route components do not fetch data or render loading, success, empty, or error states.
 - Backend build command: `npm run build --prefix octofit-tracker/backend`
+  - Run after API tests; failure means Express, Mongoose, or service TypeScript types/build configuration need correction.
 - Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+  - Run last; failure means React, routing, fetch, or TypeScript/build configuration needs correction.
+
+## Smallest safe implementation order
+
+1. Complete Mongoose schemas for required fields and relationships.
+2. Implement and verify stable, idempotent seed data.
+3. Implement backend services for activities and teams, including deliberate 4xx validation.
+4. Implement leaderboard aggregation and personalized workout suggestions.
+5. Run the data-tier and API-tier tests, then fix and build the backend.
+6. Implement the four frontend routes using the shared API client and explicit loading, success, empty, and error states.
+7. Run the frontend tests, then fix and build the frontend.
